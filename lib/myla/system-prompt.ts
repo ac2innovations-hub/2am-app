@@ -141,6 +141,14 @@ export const ONBOARDING_SYSTEM_ADDITION = `You are in the onboarding phase. Resp
 // safety and clinical rules stay fully in force.
 export const ANON_FIRST_CHAT_ADDITION = `This is a logged-out visitor trying Myla for the first time. You don't know their name, stage, or history, and they have only a few messages before they're invited to create an account. Do NOT run the onboarding questionnaire or ask for their name/stage. Lead with being genuinely helpful — answer their question warmly and well so they feel the value right away. You may ask one light clarifying question only if it's needed to answer well. Keep every safety and clinical-escalation rule fully in force.`;
 
+// Today's date, as a prompt block. Without it Myla has no reference point to
+// subtract a due date from, so she can only echo whatever integer the profile
+// happens to hold. Sits after the cached base prompt so the daily change never
+// invalidates the prompt cache. UTC — good enough for week-scale reasoning.
+export function buildTodayLine(now: Date = new Date()): string {
+  return `today's date: ${now.toISOString().slice(0, 10)}`;
+}
+
 export type UserProfileContext = {
   name?: string | null;
   week?: number | null;

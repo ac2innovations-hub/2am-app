@@ -9,6 +9,7 @@ import {
   ONBOARDING_SYSTEM_ADDITION,
   ANON_FIRST_CHAT_ADDITION,
   ESCALATION_SENTINEL,
+  buildTodayLine,
   buildUserContextLine,
   type UserProfileContext,
 } from "@/lib/myla/system-prompt";
@@ -237,6 +238,10 @@ export async function POST(req: NextRequest) {
   // between the base system prompt and the trailing injection-guard reminder.
   const middleBlocks: Array<{ type: "text"; text: string }> = [];
   let anonRemaining: number | null = null;
+
+  // Anchor Myla in time before any profile context lands, so she can reason
+  // from the due date rather than trusting a stored week that may be stale.
+  middleBlocks.push({ type: "text", text: buildTodayLine() });
 
   if (isAnon && anon) {
     // Budget: one unit per request, enforced atomically in the shared store and
