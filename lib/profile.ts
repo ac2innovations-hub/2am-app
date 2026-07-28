@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/client";
 import type { Profile, Stage } from "@/lib/supabase/types";
 import { calcWeekFromDueDate } from "@/lib/utils";
+import { anchorFromMonthsAgo } from "@/lib/stage";
 import { notifyPushRecheck } from "@/lib/push/signals";
 
 export type LocalProfile = {
@@ -14,6 +15,10 @@ export type LocalProfile = {
   babyName: string | null;
   babySex: string | null;
   monthsTrying: number | null;
+  // Self-dating anchors — these are what actually advance over time. The two
+  // integers above are kept as a fallback for profiles that predate them.
+  birthDate: string | null;
+  tryingSince: string | null;
   firstPregnancy: boolean;
   concerns: string[];
   onboardingComplete: boolean;
@@ -61,6 +66,8 @@ export function updateProfile(patch: Partial<LocalProfile>): LocalProfile {
     babyName: null,
     babySex: null,
     monthsTrying: null,
+    birthDate: null,
+    tryingSince: null,
     firstPregnancy: true,
     concerns: [],
     onboardingComplete: false,
@@ -70,6 +77,21 @@ export function updateProfile(patch: Partial<LocalProfile>): LocalProfile {
   const next = { ...current, ...patch };
   if (next.dueDate && !patch.week) {
     next.week = calcWeekFromDueDate(next.dueDate);
+  }
+  // Self-date the postpartum / TTC anchors from the integer onboarding
+  // collects, so a new profile starts advancing immediately instead of
+  // relying on the fallback. Re-anchor when the integer is explicitly
+  // patched (the user correcting it), but never clobber an anchor the
+  // caller passed in.
+  if (patch.birthDate === undefined && next.babyAgeMonths != null) {
+    if (patch.babyAgeMonths != null || !next.birthDate) {
+      next.birthDate = anchorFromMonthsAgo(next.babyAgeMonths);
+    }
+  }
+  if (patch.tryingSince === undefined && next.monthsTrying != null) {
+    if (patch.monthsTrying != null || !next.tryingSince) {
+      next.tryingSince = anchorFromMonthsAgo(next.monthsTrying);
+    }
   }
   saveProfile(next);
   return next;
@@ -154,6 +176,8 @@ function mergeProfile(
     babyName: pick("babyName"),
     babySex: pick("babySex"),
     monthsTrying: pick("monthsTrying"),
+    birthDate: pick("birthDate"),
+    tryingSince: pick("tryingSince"),
     // A real `false` is meaningful for a boolean, so only defer to the
     // remote value when the remote row is otherwise populated.
     firstPregnancy: remotePopulated
@@ -184,6 +208,8 @@ function profileRowToLocal(row: Profile): LocalProfile {
     babyName: row.baby_name ?? null,
     babySex: row.baby_sex ?? null,
     monthsTrying: row.months_trying ?? null,
+    birthDate: row.birth_date ?? null,
+    tryingSince: row.trying_since ?? null,
     firstPregnancy: row.first_pregnancy ?? true,
     concerns: row.concerns ?? [],
     // onboardingComplete isn't on the remote row — infer it from whether
@@ -224,6 +250,8 @@ async function mirrorToSupabase(p: LocalProfile) {
         baby_name: p.babyName,
         baby_sex: p.babySex,
         months_trying: p.monthsTrying,
+        birth_date: p.birthDate,
+        trying_since: p.tryingSince,
         first_pregnancy: p.firstPregnancy,
         concerns: p.concerns,
         ai_consent: p.aiConsent,

@@ -1,6 +1,11 @@
-export function calcWeekFromDueDate(dueDate: string | Date): number {
+// `now` is injectable so every derivation in one render/request shares a
+// single clock (see lib/stage.ts).
+export function calcWeekFromDueDate(
+  dueDate: string | Date,
+  now: number = Date.now(),
+): number {
   const due = typeof dueDate === "string" ? new Date(dueDate) : dueDate;
-  const ms = due.getTime() - Date.now();
+  const ms = due.getTime() - now;
   const daysUntil = Math.floor(ms / (1000 * 60 * 60 * 24));
   const week = 40 - Math.round(daysUntil / 7);
   return Math.max(1, Math.min(42, week));

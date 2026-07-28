@@ -1,3 +1,10 @@
+import {
+  deriveBabyAge,
+  deriveMonthsTrying,
+  deriveWeek,
+  type StageAnchors,
+} from "@/lib/stage";
+
 // A stable marker Myla appends ONLY when her reply invokes the safety /
 // immediate-care escalation path. The server detects it (to set the user's
 // distress flag) and strips it before the message is ever shown. It is a fixed
@@ -149,23 +156,23 @@ export function buildTodayLine(now: Date = new Date()): string {
   return `today's date: ${now.toISOString().slice(0, 10)}`;
 }
 
-export type UserProfileContext = {
+export type UserProfileContext = StageAnchors & {
   name?: string | null;
-  week?: number | null;
-  dueDate?: string | null;
   firstPregnancy?: boolean | null;
   concerns?: string[] | null;
-  stage?: "pregnant" | "postpartum" | "ttc" | null;
-  babyAgeMonths?: number | null;
   babyName?: string | null;
   babySex?: string | null;
-  monthsTrying?: number | null;
 };
 
-export function buildUserContextLine(p: UserProfileContext | null | undefined): string {
+// Every time-relative fact here is DERIVED at build time from an anchor date,
+// not read off the stored integer — see lib/stage.ts for why. `now` is
+// injectable so one request reasons from a single clock.
+export function buildUserContextLine(
+  p: UserProfileContext | null | undefined,
+  now: number = Date.now(),
+): string {
   if (!p) return "";
   const name = p.name ?? "unknown";
-  const week = p.week ?? "unknown";
   const dueDate = p.dueDate ?? "unknown";
   const firstPregnancy =
     p.firstPregnancy === null || p.firstPregnancy === undefined
@@ -176,15 +183,23 @@ export function buildUserContextLine(p: UserProfileContext | null | undefined): 
   const concerns =
     p.concerns && p.concerns.length ? p.concerns.join(", ") : "none shared";
   const stage = p.stage ?? "unknown";
-  const babyAge =
-    p.babyAgeMonths === null || p.babyAgeMonths === undefined
-      ? "n/a"
-      : `${p.babyAgeMonths} mo`;
+
+  // Past the due date with no birth on file we do not know whether she's
+  // delivered, so refuse to name a week — Myla has to ask rather than assert.
+  const derivedWeek = deriveWeek(p, now);
+  const week =
+    derivedWeek.kind === "week"
+      ? derivedWeek.week
+      : derivedWeek.kind === "past-due"
+        ? "past due date and not yet confirmed — do NOT state a week; ask how she's doing and whether baby has arrived"
+        : "unknown";
+
+  const age = deriveBabyAge(p, now);
+  const babyAge = age === null ? "n/a" : `${age.months} mo`;
   const babyName = p.babyName ?? "n/a";
   const babySex = p.babySex ?? "n/a";
+  const derivedMonthsTrying = deriveMonthsTrying(p, now);
   const monthsTrying =
-    p.monthsTrying === null || p.monthsTrying === undefined
-      ? "n/a"
-      : `${p.monthsTrying} mo`;
+    derivedMonthsTrying === null ? "n/a" : `${derivedMonthsTrying} mo`;
   return `[USER CONTEXT: Name: ${name}, Stage: ${stage}, Week: ${week}, Due: ${dueDate}, Baby age: ${babyAge}, Baby name: ${babyName}, Baby sex: ${babySex}, Months trying: ${monthsTrying}, First pregnancy: ${firstPregnancy}, Concerns: ${concerns}]`;
 }

@@ -135,7 +135,7 @@ export default function TrackerCard({ profile }: { profile: LocalProfile }) {
   }
 
   if (profile.stage === "ttc") {
-    const ttc = ttcEncouragement(profile.monthsTrying);
+    const ttc = ttcEncouragement(profile);
     return (
       <section
         className="mx-5 mt-5 rounded-2xl border p-4"

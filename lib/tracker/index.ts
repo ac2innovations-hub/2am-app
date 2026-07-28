@@ -1,5 +1,10 @@
 import type { LocalProfile } from "@/lib/profile";
-import { calcWeekFromDueDate } from "@/lib/utils";
+import {
+  deriveBabyAge,
+  deriveMonthsTrying,
+  deriveWeek,
+  type BabyAge,
+} from "@/lib/stage";
 import pregnancyWeeks from "./pregnancy-weeks.json";
 import postpartumMonths from "./postpartum-months.json";
 
@@ -17,27 +22,21 @@ export type PostpartumMonth = {
 const WEEKS = pregnancyWeeks as Record<string, PregnancyWeek>;
 const MONTHS = postpartumMonths as Record<string, PostpartumMonth>;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const DAYS_PER_MONTH = 30.44; // average, good enough for an age snapshot
-
 function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
 }
 
-// Current pregnancy week — advances on its own as time passes.
-// Priority: a due date is self-dating, so it wins. Otherwise we take the
-// week the user gave at onboarding and add the weeks elapsed since they
-// told us (anchored to profile.createdAt). Returns null if we have neither.
-export function currentPregnancyWeek(p: LocalProfile): number | null {
-  if (p.dueDate) {
-    return calcWeekFromDueDate(p.dueDate); // already clamped to 1..42
-  }
-  if (p.week != null) {
-    const anchor = p.createdAt ? new Date(p.createdAt).getTime() : Date.now();
-    const elapsedWeeks = Math.floor((Date.now() - anchor) / (7 * DAY_MS));
-    return clamp(p.week + Math.max(0, elapsedWeeks), 1, 42);
-  }
-  return null;
+// Current pregnancy week for DISPLAY. The derivation lives in lib/stage.ts and
+// is shared with Myla's system prompt, so the card and the prompt can never
+// disagree. Past the due date the prompt refuses to assert a week; the card
+// still renders one (clamped, "any day now") because a user who is overdue
+// should not have her tracker vanish.
+export function currentPregnancyWeek(
+  p: LocalProfile,
+  now: number = Date.now(),
+): number | null {
+  const derived = deriveWeek(p, now);
+  return derived.kind === "unknown" ? null : derived.week;
 }
 
 export function getPregnancyWeek(week: number): PregnancyWeek | null {
@@ -50,26 +49,15 @@ export function trimesterLabel(week: number): string {
   return "third trimester";
 }
 
-export type BabyAge = { months: number; weeks: number };
+export type { BabyAge };
 
-// Postpartum age — also advances over time. We don't store a birthdate,
-// only the age the user gave at onboarding, so we anchor that age to when
-// they told us (profile.createdAt) and add elapsed time. Returns both
-// months and weeks so the UI can show weeks for very young babies.
-export function currentBabyAge(p: LocalProfile): BabyAge | null {
-  if (p.babyAgeMonths == null) return null;
-  let elapsedDays = 0;
-  if (p.createdAt) {
-    elapsedDays = Math.max(
-      0,
-      Math.floor((Date.now() - new Date(p.createdAt).getTime()) / DAY_MS),
-    );
-  }
-  const totalDays = p.babyAgeMonths * DAYS_PER_MONTH + elapsedDays;
-  return {
-    months: clamp(Math.floor(totalDays / DAYS_PER_MONTH), 0, 60),
-    weeks: clamp(Math.floor(totalDays / 7), 0, 320),
-  };
+// Postpartum age for DISPLAY — derived from birth_date, falling back to the
+// onboarding integer advanced from createdAt. Same shared derivation as above.
+export function currentBabyAge(
+  p: LocalProfile,
+  now: number = Date.now(),
+): BabyAge | null {
+  return deriveBabyAge(p, now);
 }
 
 // The developmental window to surface: the data is keyed by month-of-age
@@ -93,8 +81,16 @@ export type TtcSnapshot = { label: string; body: string };
 // Warm, non-clinical encouragement keyed to how long they've been trying.
 // The "you're not behind" framing holds through 12 months, then gently
 // bridges toward professional support without alarm.
-export function ttcEncouragement(monthsTrying: number | null): TtcSnapshot {
-  const m = monthsTrying ?? 0;
+//
+// Takes the profile, not a bare integer: gating on the stored `monthsTrying`
+// meant a user who onboarded at 8 months never crossed the 12-month threshold
+// where we suggest talking to a doctor, no matter how long she kept using the
+// app. It must gate on the DERIVED value.
+export function ttcEncouragement(
+  p: LocalProfile,
+  now: number = Date.now(),
+): TtcSnapshot {
+  const m = deriveMonthsTrying(p, now) ?? 0;
   if (m < 6) {
     return {
       label: "one cycle at a time",

@@ -23,6 +23,12 @@ create table if not exists public.profiles (
   baby_name text,
   baby_sex text,
   months_trying integer,
+  -- Self-dating anchors for the time-relative facts. The integers above are
+  -- snapshots frozen at onboarding; these advance on their own. Derivation
+  -- lives in lib/stage.ts — the integers are kept as a fallback for rows that
+  -- predate the anchors, never dropped.
+  birth_date date,
+  trying_since date,
   first_pregnancy boolean not null default true,
   concerns text[] not null default '{}',
   tone_preference text not null default 'warm',
@@ -74,6 +80,26 @@ begin
       check (push_prompt_state in ('unseen','asked','granted','denied','dismissed'));
   end if;
 end $$;
+
+-- Time-relative anchors. Same pattern as the block above: the columns are
+-- inline in the create table for a fresh DB, and these ALTERs migrate an
+-- existing one. Safe to re-run.
+alter table public.profiles add column if not exists birth_date date;
+alter table public.profiles add column if not exists trying_since date;
+
+-- Backfill from the onboarding snapshot: the integer was true as of the day
+-- the user told us, which is created_at. Guarded on `is null` so re-running
+-- can't stomp an anchor the app has since written. Note this bumps
+-- updated_at via profiles_set_updated_at — expected for a migration.
+update public.profiles
+   set birth_date = (created_at - make_interval(months => baby_age_months))::date
+ where baby_age_months is not null
+   and birth_date is null;
+
+update public.profiles
+   set trying_since = (created_at - make_interval(months => months_trying))::date
+ where months_trying is not null
+   and trying_since is null;
 
 -- conversations
 create table if not exists public.conversations (

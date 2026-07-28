@@ -19,6 +19,9 @@ export type Profile = {
   baby_name: string | null;
   baby_sex: string | null;
   months_trying: number | null;
+  // self-dating anchors for the time-relative facts (see lib/stage.ts)
+  birth_date: string | null;
+  trying_since: string | null;
   first_pregnancy: boolean;
   concerns: string[];
   tone_preference: string;
@@ -86,6 +89,8 @@ type ProfileInsert = {
   baby_name?: string | null;
   baby_sex?: string | null;
   months_trying?: number | null;
+  birth_date?: string | null;
+  trying_since?: string | null;
   first_pregnancy?: boolean;
   concerns?: string[];
   tone_preference?: string;

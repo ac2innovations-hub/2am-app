@@ -264,7 +264,7 @@ export async function POST(req: NextRequest) {
     const { data: profileRow } = await supabase
       .from("profiles")
       .select(
-        "name, stage, due_date, week, baby_age_months, baby_name, baby_sex, months_trying, first_pregnancy, concerns, ai_consent",
+        "name, stage, due_date, week, baby_age_months, baby_name, baby_sex, months_trying, birth_date, trying_since, created_at, first_pregnancy, concerns, ai_consent",
       )
       .eq("id", user.id)
       .maybeSingle();
@@ -296,6 +296,11 @@ export async function POST(req: NextRequest) {
       babyName: profileRow.baby_name,
       babySex: profileRow.baby_sex,
       monthsTrying: profileRow.months_trying,
+      // Anchors + createdAt drive the derivation in buildUserContextLine;
+      // without them it would fall back to the frozen integers above.
+      birthDate: profileRow.birth_date,
+      tryingSince: profileRow.trying_since,
+      createdAt: profileRow.created_at,
       firstPregnancy: profileRow.first_pregnancy,
       concerns: profileRow.concerns,
     };
