@@ -14,6 +14,7 @@ import {
   setActiveConversationId,
   type LocalConversation,
 } from "@/lib/conversations";
+import { handOffCheckIn } from "@/lib/checkin-handoff";
 import MylaAvatar from "@/components/MylaAvatar";
 import {
   formatDueDate,
@@ -227,9 +228,7 @@ export default function HomeClient() {
           checkInMessage(profile, effectiveWeek);
         const replyToCheckIn = () => {
           setActiveConversationId(null);
-          router.push(
-            `/app/chat?new=1&checkin=${encodeURIComponent(checkInText)}`,
-          );
+          router.push(handOffCheckIn(checkInText));
         };
         return (
           <section

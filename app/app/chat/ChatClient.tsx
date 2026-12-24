@@ -9,6 +9,7 @@ import TypingDots from "@/components/TypingDots";
 import QuickChips from "@/components/QuickChips";
 import AiConsentScreen from "@/components/AiConsentScreen";
 import { track } from "@/lib/analytics";
+import { takeCheckIn } from "@/lib/checkin-handoff";
 import { maybeRequestReview } from "@/lib/rating";
 import {
   markFirstChatMood,
@@ -257,19 +258,22 @@ export default function ChatClient() {
 
       const sp = new URLSearchParams(window.location.search);
       const fresh = sp.get("new") === "1";
-      const checkinParam = sp.get("checkin");
+      const checkIn = takeCheckIn(sp);
+      // Only one of our own moods. Nothing in the address is ever shown or sent
+      // as something Myla said.
       const moodParam = sp.get("mood");
+      const mood =
+        Object.keys(MOOD_OPENERS).find((m) => m === moodParam) ?? null;
 
       // Seeded conversation: home-hub "tap to reply" on a check-in, or a
       // mood emoji tap. Start a new convo with Myla's opening message
       // already visible; the user types their reply directly.
-      if (fresh && (checkinParam || moodParam)) {
+      if (fresh && (checkIn || mood)) {
         // Record the first conversation's seeding mood for the push pre-prompt
         // gate (a hard mood suppresses the opt-in). Only the first one sticks.
-        if (moodParam) markFirstChatMood(moodParam);
-        const seedText = checkinParam
-          ? checkinParam
-          : MOOD_OPENERS[moodParam!]?.(p.name ?? "you");
+        if (mood) markFirstChatMood(mood);
+        const seedText =
+          checkIn ?? (mood ? MOOD_OPENERS[mood](p.name ?? "you") : null);
         if (seedText) {
           const seed: Msg = {
             role: "assistant",
@@ -322,7 +326,7 @@ export default function ChatClient() {
   }, [messages, sending]);
 
   // ?q= prefill puts a question in the input box (from the can-i page).
-  // Mood + checkin are handled at mount by seeding Myla's first message,
+  // Mood + check-in are handled at mount by seeding Myla's first message,
   // so no work here for those.
   useEffect(() => {
     if (appliedPrefill.current) return;
